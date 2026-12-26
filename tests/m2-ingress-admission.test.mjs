@@ -49,6 +49,30 @@ test('F1 partial body readers occupy admission; rejected streams are not parsed 
   assert.equal(admission.active(), 0)
 })
 
+test('wrong methods, media and encodings fail before reads and contradictory handshake metadata fails before auth', async () => {
+  let calls = 0
+  const app = await createServiceApp({ ...state, authMiddleware(_req, res) { calls++; res.sendStatus(204) } })
+  const headers = { 'transfer-encoding': 'chunked', 'content-type': 'application/json' }
+  for (const [options, status] of [
+    [{ method: 'PUT' }, 400],
+    [{ path: '/unknown' }, 400],
+    [{ method: 'GET', path: '/.well-known/auth' }, 400],
+    [{ headers: { ...headers, 'content-type': 'application/json; charset=utf-16' } }, 415],
+    [{ headers: { ...headers, 'content-type': 'text/plain' } }, 415],
+    [{ headers: { ...headers, 'content-encoding': 'gzip' } }, 415]
+  ]) {
+    const pending = request(app, { headers, ...options })
+    assert.equal(pending.req.listenerCount('data'), 0)
+    assert.equal((await pending.done).status, status)
+  }
+  for (const options of [
+    { headers: { ...headers, 'x-bsv-auth-request-id': 'extra' }, body: '{}' },
+    { body: '{"messageType":"initialRequest","yourNonce":"extra"}' }
+  ]) assert.equal((await request(app, { path: '/.well-known/auth', headers, ...options }).done).status, 401)
+  assert.equal((await request(app, { headers, body: Buffer.from([34, 255, 34]) }).done).status, 400)
+  assert.equal(calls, 0)
+})
+
 test('F1 malformed JSON consumes the IP allowance and parser errors release admission', async () => {
   const admission = createAdmissionTracker()
   const app = await createServiceApp({ ...state, admission, maxConcurrentRequests: 1, ipRateLimiter: createFixedWindowRateLimiter({ limit: 2 }) })

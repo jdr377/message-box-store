@@ -362,10 +362,10 @@ test('M2.1c archive method/path and unsigned callers', async (t) => {
   const get = await authedJson(h.authFetch, `${h.base}/v1/history/records`, { method: 'GET' })
   assert.equal(get.status, 200)
   assert.ok(Array.isArray(get.body.records))
-  const put = await authedJson(h.authFetch, `${h.base}/v1/history/records`, {
+  // A body on an unrelated method fails before parsing or authentication.
+  await assert.rejects(authedJson(h.authFetch, `${h.base}/v1/history/records`, {
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}',
-  })
-  assert.equal(put.status, 404)
+  }), /HTTP 400 Bad Request/)
   const unsigned = await plainJson(`${h.base}/v1/history/records`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
   })

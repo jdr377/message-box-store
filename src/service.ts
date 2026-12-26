@@ -513,8 +513,18 @@ function resolveRateLimitIpKey(
 }
 
 
-/** Raw JSON bytes retained only long enough for upstream auth verification. */
+// BRC-104 §6.7.3. AuthFetch signs the supplied serialized UTF-8 string.
+// Present those exact bytes to auth, then restore the one parsed value for
+// validation. Only non-general messages use the middleware's object adapter.
 const rawJsonBodies = new WeakMap<object, Buffer>()
+const parsedJsonBodies = new WeakMap<object, unknown>()
+
+function acceptsJson(method: string, path: string): boolean {
+  if (path === AUTH_HANDSHAKE_PATH) return method === 'POST'
+  if (method === 'POST') return /^\/v1\/history\/(?:records|snapshot|auth-context)\/?$/.test(path)
+  if (method === 'DELETE') return /^\/v1\/history\/records(?:\/[^/]+)?\/?$/.test(path)
+  return method === 'PATCH' && /^\/v1\/history\/records\/[^/]+\/state\/?$/.test(path)
+}
 
 /**
  * Original replay-window rationale (@bsv/auth-express-middleware 2.2.3 over
@@ -2188,6 +2198,7 @@ export async function createServiceApp(state: ServiceAppState): Promise<Express>
   const { default: express } = (await import('express')) as unknown as { default: typeof import('express') }
   const app = express()
   app.disable('x-powered-by')
+  app.enable('case sensitive routing')
   const logger = state.logger
 
   // M2.2b.3 correlation id (mbs-8g5.3.2.2.3): first middleware so every
@@ -2278,11 +2289,8 @@ export async function createServiceApp(state: ServiceAppState): Promise<Express>
 
   // M2.2a.1 early HTTP body bound from Content-Length before the body is
   // read or any authentication/repository work runs (mbs-8g5.3.2.1.1).
-  // Non-numeric or absent Content-Length falls through to express.json's
-  // streaming bound below, which is the enforcement of record for chunked
-  // or understated bodies. Exact boundary (== limit) proceeds; +1 fails
-  // typed 413 here. express.json stays registered for the parsed body the
-  // routes need.
+  // The raw reader below also enforces the byte limit on chunked bodies
+  // before decoding. Exact boundary proceeds and +1 fails with typed 413.
   app.use((req, _res, next) => {
     const contentLength = req.headers['content-length']
     if (typeof contentLength === 'string' && /^\d+$/.test(contentLength) && Number(contentLength) > LIMITS.MAX_HTTP_BODY_BYTES) {
@@ -2356,20 +2364,54 @@ export async function createServiceApp(state: ServiceAppState): Promise<Express>
     next()
   })
 
-  // Admission and the IP allowance cover body reads, inflation and parsing,
-  // including malformed JSON and slow/aborted requests (security F1).
-  // Parse every valid JSON value so route validators can consistently reject
-  // primitive/array bodies with the authenticated typed error envelope. The
-  // mutation contracts themselves still require plain JSON objects. The auth
-  // middleware serializes primitive JSON bodies as raw bytes, so retain the
-  // exact bytes and expose to it before protected routes run.
-  app.use(express.json({
-    limit: LIMITS.MAX_HTTP_BODY_BYTES,
-    strict: false,
-    verify(request, _response, buffer) {
-      rawJsonBodies.set(request, Buffer.from(buffer))
-    },
-  }))
+  // Route and media checks precede even chunked reads. No transcoding,
+  // decompression, implicit empty object or fallback text parser.
+  const readJson = express.raw({ type: () => true, inflate: false, limit: LIMITS.MAX_HTTP_BODY_BYTES })
+  app.use((req, res, next) => {
+    const handshake = req.path === AUTH_HANDSHAKE_PATH
+    const framed = req.headers['transfer-encoding'] !== undefined || Number(req.headers['content-length']) > 0
+    if (!acceptsJson(req.method, req.path)) {
+      if (handshake || framed) {
+        res.status(400).json({ status: 'error', code: 'ERR_INVALID_RECORD', description: 'unexpected method or body' })
+        return
+      }
+      next()
+      return
+    }
+    if (!framed && !handshake) {
+      next()
+      return
+    }
+    if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:"utf-8"|utf-8))?$/i.test(req.headers['content-type'] ?? '') ||
+        req.headers['content-encoding'] !== undefined ||
+        req.rawHeaders.filter((name, index) => index % 2 === 0 && name.toLowerCase() === 'content-type').length > 1) {
+      res.status(415).json({ status: 'error', code: 'ERR_INVALID_RECORD', description: 'UTF-8 JSON required' })
+      return
+    }
+    readJson(req, res, (error?: unknown) => {
+      if (error) return next(error)
+      const bytes = req.body
+      try {
+        if (!Buffer.isBuffer(bytes)) throw new SyntaxError()
+        req.body = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
+      } catch {
+        next(new SyntaxError('invalid JSON'))
+        return
+      }
+      if (handshake) {
+        // SDK handshakes carry metadata in JSON only. Never let duplicate
+        // transport metadata select a different nonce, identity or request.
+        if (Object.keys(req.headers).some(name => name.startsWith('x-bsv-auth-')) ||
+            (req.body?.messageType === 'initialRequest' && ('nonce' in req.body || 'yourNonce' in req.body))) {
+          next(authError(401, SERVICE_AUTH_CODE, 'invalid handshake'))
+          return
+        }
+      } else {
+        rawJsonBodies.set(req, bytes)
+      }
+      next()
+    })
+  })
 
   // M2.2a.1 early batch bounds for the archive route, before authentication
   // (mbs-8g5.3.2.1.1). Route-level validateArchiveBatchBody keeps the full
@@ -2467,10 +2509,11 @@ export async function createServiceApp(state: ServiceAppState): Promise<Express>
 
   if (state.authMiddleware) {
     app.use((req, _res, next) => {
-      if (req.is('application/json') &&
-          (req.body === null || typeof req.body !== 'object' || Array.isArray(req.body))) {
-        const rawBody = rawJsonBodies.get(req)
-        if (rawBody) req.body = rawBody
+      const rawBody = rawJsonBodies.get(req)
+      if (rawBody) {
+        parsedJsonBodies.set(req, req.body)
+        req.body = rawBody
+        rawJsonBodies.delete(req)
       }
       next()
     })
@@ -2495,7 +2538,30 @@ export async function createServiceApp(state: ServiceAppState): Promise<Express>
       }
       next()
     })
+    // Initial responses carry initialNonce in the signed JSON and yourNonce
+    // for the peer. Express stringifies the absent general-message nonce.
+    // Remove only that placeholder, leaving real response metadata intact.
+    app.use((req, res, next) => {
+      if (req.path === AUTH_HANDSHAKE_PATH) {
+        const send = res.send
+        res.send = function (body) {
+          if (res.getHeader('x-bsv-auth-message-type') === 'initialResponse' &&
+              res.getHeader('x-bsv-auth-nonce') === 'undefined') {
+            res.removeHeader('x-bsv-auth-nonce')
+          }
+          return send.call(res, body)
+        }
+      }
+      next()
+    })
     app.use(state.authMiddleware)
+    app.use((req, _res, next) => {
+      if (parsedJsonBodies.has(req)) {
+        req.body = parsedJsonBodies.get(req)
+        parsedJsonBodies.delete(req)
+      }
+      next()
+    })
     // One reusable replay window for every protected application request
     // behind this middleware (mbs-8g5.3.1.2.1). The guard skips the exact
     // handshake path and otherwise requires a fresh request-id; see

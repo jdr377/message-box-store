@@ -6,6 +6,7 @@ import { test } from 'node:test'
 // before the first '@bsv/sdk' import in this process.
 const plainFetch = globalThis.fetch
 const captured = []
+const handshakes = new Map()
 globalThis.fetch = async (url, init) => {
   try {
     let headers
@@ -13,7 +14,16 @@ globalThis.fetch = async (url, init) => {
     else if (init?.headers) headers = { ...init.headers }
     captured.push({ url: String(url), method: init?.method, headers, body: init?.body })
   } catch {}
-  return plainFetch(url, init)
+  const response = await plainFetch(url, init)
+  if (String(url).endsWith('/.well-known/auth') && response.ok) {
+    const message = await response.clone().json()
+    handshakes.set(new URL(url).origin, {
+      type: message.messageType,
+      nonce: response.headers.get('x-bsv-auth-nonce'),
+      matches: response.headers.get('x-bsv-auth-your-nonce') === message.yourNonce,
+    })
+  }
+  return response
 }
 
 const { ProtoWallet, PrivateKey, AuthFetch, SessionManager } = await import('@bsv/sdk')
@@ -103,6 +113,17 @@ function assertRedacted(value, label) {
   assert.ok(!text.includes('x-bsv-auth-signature'), `${label} must not echo auth headers`)
   assert.ok(!text.includes('BEGIN'), `${label} must not echo key material`)
 }
+
+test('stock AuthFetch verifies the exact serialized object then consumes its parsed records', async t => {
+  const h = await createHarness(t)
+  const result = await authedJson(h.authFetch, h.base + '/v1/history/auth-context', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ records: [{ direction: 'inbound', sender: await identityOf(walletFor(OTHER_KEY)), recipient: h.clientId }] }, null, 2)
+  })
+  assert.equal(result.status, 200)
+  assert.equal(result.body.checkedRecords, 1)
+  assert.deepEqual(handshakes.get(h.base), { type: 'initialResponse', nonce: null, matches: true })
+})
 
 test('M2.1b valid signed context yields exactly the verified identity', async (t) => {
   const h = await createHarness(t)

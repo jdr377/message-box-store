@@ -3,6 +3,11 @@
 Stable versions are published under `latest`. Original code uses Open BSV License
 Version 6, granted by `jdr377`. Earlier entries retain their historical scope.
 
+## 0.1.4
+
+- Bind signed requests to the exact UTF-8 JSON body and enforce request bounds before decoding.
+- Reject ambiguous handshake metadata and omit the placeholder nonce from initial responses.
+
 ## 0.1.3 — 28 October 2026
 
 - Apply admission and IP limits before request-body parsing, including malformed
