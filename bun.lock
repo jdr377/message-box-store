@@ -5,13 +5,13 @@
     "": {
       "name": "message-box-store",
       "dependencies": {
-        "@bsv/auth-express-middleware": "2.2.10",
-        "@bsv/message-box-client": "2.6.1",
-        "@bsv/sdk": "4.0.0",
+        "@bsv/auth-express-middleware": "2.4.0",
+        "@bsv/message-box-client": "2.9.0",
+        "@bsv/sdk": "4.3.0",
         "express": "5.3.0",
       },
       "devDependencies": {
-        "@bsv/authsocket": "2.1.10",
+        "@bsv/authsocket": "2.1.12",
         "ajv": "^8.20.0",
         "ajv-formats": "^3.0.1",
         "dotenv": "^18.0.1",
@@ -41,15 +41,15 @@
 
     "@babel/types": ["@babel/types@7.29.8", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.7", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg=="],
 
-    "@bsv/auth-express-middleware": ["@bsv/auth-express-middleware@2.2.10", "", { "dependencies": { "mime-types": "^3.0.2" }, "peerDependencies": { "@bsv/sdk": "^2.8.5 || ^3.0.0 || ^4.0.0", "@types/express": ">=4.17.0 <6", "express": ">=4.18.0 <6" } }, "sha512-QM9hMKJsl74qlylJbDlrxb/Ion50JZNLR8cb5TtQ7heycnPfPn6l0vmk1MmSpEhc+HeOyFzryoUq/YTYO0PYXw=="],
+    "@bsv/auth-express-middleware": ["@bsv/auth-express-middleware@2.4.0", "", { "dependencies": { "mime-types": "^3.0.2" }, "peerDependencies": { "@bsv/sdk": "^2.8.5 || ^3.0.0 || ^4.0.1", "@types/express": ">=4.17.0 <6", "express": ">=4.18.0 <6" } }, "sha512-oK0BMzAZV22RXvYJCW9SorkX5+0QbUu1eT/k8xDkaP+K2sLTvW+m9sfbFix3Yb/0Z4pKVe2/DCk54TxOCbYzdA=="],
 
-    "@bsv/authsocket": ["@bsv/authsocket@2.1.10", "", { "dependencies": { "socket.io": "^4.8.3" }, "peerDependencies": { "@bsv/sdk": "^2.4.1 || ^3.0.0 || ^4.0.0" } }, "sha512-eiAuZ8baZKeso06oemuprg72UTbNNc02GdWqp6XZJFjsYDqbuyqXNE47L0VYazcdcCD/GK1CJSdjhlUwzMeqkg=="],
+    "@bsv/authsocket": ["@bsv/authsocket@2.1.12", "", { "dependencies": { "socket.io": "^4.8.3" }, "peerDependencies": { "@bsv/sdk": "^2.4.1 || ^3.0.0 || ^4.0.1" } }, "sha512-76Dk5pzQI4qP5vcyAnTqNi+XR2a1jDZRXmvh3DCCWMpqj6JfhwJtA/9Y2pzzwK17iz9XrZIQXSx7UzUMMbuOUg=="],
 
-    "@bsv/authsocket-client": ["@bsv/authsocket-client@2.1.9", "", { "dependencies": { "socket.io-client": "^4.8.3" }, "peerDependencies": { "@bsv/sdk": "^2.4.1 || ^3.0.0 || ^4.0.0" } }, "sha512-eq1CTg5Vs202VO3wELYSxw3sIb1Nl6iuhFqiYO72ratXAGviFCctKcAyALwAnbIr7XPwiC9k2P4fKG46y9zJrw=="],
+    "@bsv/authsocket-client": ["@bsv/authsocket-client@2.1.11", "", { "dependencies": { "socket.io-client": "^4.8.3" }, "peerDependencies": { "@bsv/sdk": "^2.4.1 || ^3.0.0 || ^4.0.1" } }, "sha512-Y1PHmNzd2/Ry02t8iciGmGeJtTL239AP5lMSGNE3gvujA5dphHaNJKsEBYRME1hR+ZKDGYb/sUgZr7DF8wlB9Q=="],
 
-    "@bsv/message-box-client": ["@bsv/message-box-client@2.6.1", "", { "dependencies": { "@bsv/authsocket-client": "^2.1.9" }, "peerDependencies": { "@bsv/sdk": "^2.8.6 || ^3.0.0 || ^4.0.0" } }, "sha512-/tYkkkrGU+6KMJnAg+0QzF7ZUH3UOM/CeNJMmtcnbm4sBWeqCXs0D3orcjM22gqSbj3EXgZWYwc84LNb8+wdyA=="],
+    "@bsv/message-box-client": ["@bsv/message-box-client@2.9.0", "", { "dependencies": { "@bsv/authsocket-client": "^2.1.11" }, "peerDependencies": { "@bsv/sdk": "^2.8.6 || ^3.0.0 || ^4.0.1" } }, "sha512-Xv+2F0JpaQEgvKPvo9hyJyVniK8ZEh1Wq+wKM3rU0bD8yhJSh2AhVGFeXDzRRTaQ/uRaEg5tMTyuowo7ydE+vw=="],
 
-    "@bsv/sdk": ["@bsv/sdk@4.0.0", "", {}, "sha512-7vuCDX6JIb33uaz7DhxgXgpdzsKQRYGE/6EVhgo5fQNKArFzQJ5S22qqNbdB3CbsqsjXujy1ro9vGXLJK8qzbg=="],
+    "@bsv/sdk": ["@bsv/sdk@4.3.0", "", {}, "sha512-fxgA5HzSOeHZQbayDKFYDIRMEzxS5m7jJSTo6iR9E92Kliki3F+UqSLrI1ILXvEkJFamRhXMKbtQ1Kg4Wy0PfQ=="],
 
     "@emnapi/core": ["@emnapi/core@1.10.0", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.1", "tslib": "^2.4.0" } }, "sha512-yq6OkJ4p82CAfPl0u9mQebQHKPJkY7WrIuk205cTYnYe+k2Z8YBh11FrbRG/H6ihirqcacOgl2BIO8oyMQLeXw=="],
 
